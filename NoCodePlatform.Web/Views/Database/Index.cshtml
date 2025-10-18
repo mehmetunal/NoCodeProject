@@ -1,0 +1,1496 @@
+@{
+    ViewData["Title"] = "Veritabanı";
+    var projects = ViewBag.Projects as IEnumerable<NoCodePlatform.Web.Application.DTOs.ProjectDto>;
+    var selectedProjectId = ViewBag.SelectedProjectId as int?;
+}
+
+@* JavaScript fonksiyonları - Dropdown'dan ÖNCE tanımlanmalı *@
+<script>
+    // Proje seçici - Global scope
+    async function selectProject(projectId) {
+        console.log('Seçilen proje ID:', projectId);
+        if (projectId && projectId !== '') {
+            // Diagram'ı yükle
+            if (typeof diagram !== 'undefined' && diagram) {
+                await loadDiagram(parseInt(projectId));
+            }
+
+            // URL'yi güncelle (sayfa yenilenmeden)
+            const newUrl = '@Url.Action("Index", "Database")?projectId=' + projectId;
+            window.history.pushState({ path: newUrl }, '', newUrl);
+
+            // Empty state'i gizle, canvas'ı göster
+            const emptyState = document.getElementById('empty-state');
+            const canvasContainer = document.querySelector('.diagram-container');
+            if (emptyState) emptyState.style.display = 'none';
+            if (canvasContainer) canvasContainer.style.display = 'block';
+        }
+    }
+</script>
+
+@* Veritabanı / Tablo Oluşturma Ekranı *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="page-title">Veritabanı</h1>
+        </div>
+        <div class="col-md-6">
+            @* Proje Seçici *@
+            <div class="form-group">
+                <label class="form-label">Proje Seçin</label>
+                <select class="form-select" id="projectSelector" onchange="selectProject(this.value)">
+                    <option value="">-- Proje Seçin --</option>
+                    @if (projects != null)
+                    {
+                        @foreach (var project in projects)
+                        {
+                            var isSelected = selectedProjectId == project.Id;
+                            <option value="@project.Id" selected="@isSelected">
+                                @project.Name
+                            </option>
+                        }
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @if (!selectedProjectId.HasValue)
+    {
+        <div class="empty-state">
+            <h3 class="empty-state-title">Proje Seçilmedi</h3>
+            <p class="empty-state-text">Veritabanı tasarımına başlamak için yukarıdan bir proje seçin.</p>
+        </div>
+        return;
+    }
+
+    @* Diagram Canvas *@
+    <div class="diagram-container">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex gap-2">
+                <button class="btn btn-info btn-lg" onclick="saveDiagram()">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        class="icon-mr-16">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" stroke="currentColor"
+                            stroke-width="2" />
+                        <polyline points="17,21 17,13 7,13 7,21" stroke="currentColor" stroke-width="2" />
+                        <polyline points="7,3 7,8 15,8" stroke="currentColor" stroke-width="2" />
+                    </svg>
+                    Diagram Kaydet
+                </button>
+                <button class="btn btn-danger btn-lg" onclick="clearDiagram()">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        class="icon-mr-16">
+                        <polyline points="3,6 5,6 21,6" stroke="currentColor" stroke-width="2" />
+                        <path d="m19,6v14a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2V6m3,0V4a2,2 0 0,1 2,-2h4a2,2 0 0,1 2,2v2"
+                            stroke="currentColor" stroke-width="2" />
+                    </svg>
+                    Diagram Temizle
+                </button>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#createTableModal">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        class="icon-mr-16">
+                        <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round" />
+                        <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2"
+                            stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Tablo oluştur
+                </button>
+                <button class="btn btn-success btn-lg" onclick="startConnectionMode()">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        class="icon-mr-16">
+                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="2" />
+                    </svg>
+                    İlişki Oluştur
+                </button>
+                <button class="btn btn-warning btn-lg" onclick="showConnections()">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        class="icon-mr-16">
+                        <path d="M9 12l2 2 4-4M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke="currentColor"
+                            stroke-width="2" />
+                    </svg>
+                    İlişkileri Görüntüle
+                </button>
+            </div>
+        </div>
+        <canvas id="diagramCanvas" class="diagram-canvas"></canvas>
+    </div>
+
+</div>
+
+@* Tablo Oluşturma Modal *@
+<div class="modal fade" id="createTableModal" tabindex="-1" aria-labelledby="createTableModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="createTableModalLabel">Yeni Tablo Oluştur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createTableForm">
+                    <div class="form-group mb-3">
+                        <label class="form-label">Tablo Adı</label>
+                        <input type="text" class="form-control" id="tableName" placeholder="Örneğin: Kullanicilar"
+                            required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label class="form-label">Kolonlar</label>
+                        <div id="columnsContainer">
+                            <div class="row mb-2">
+                                <div class="col-md-3">
+                                    <input type="text" class="form-control" placeholder="Kolon adı" value="Id">
+                                </div>
+                                <div class="col-md-2">
+                                    <select class="form-select">
+                                        <optgroup label="Sayısal">
+                                            <option selected>int</option>
+                                            <option>bigint</option>
+                                            <option>smallint</option>
+                                            <option>tinyint</option>
+                                            <option>decimal(18,2)</option>
+                                            <option>numeric(18,2)</option>
+                                            <option>float</option>
+                                            <option>real</option>
+                                            <option>money</option>
+                                            <option>smallmoney</option>
+                                        </optgroup>
+                                        <optgroup label="Metin">
+                                            <option>varchar(50)</option>
+                                            <option>varchar(100)</option>
+                                            <option>varchar(250)</option>
+                                            <option>varchar(MAX)</option>
+                                            <option>nvarchar(100)</option>
+                                            <option>nvarchar(250)</option>
+                                            <option>nvarchar(500)</option>
+                                            <option>nvarchar(MAX)</option>
+                                            <option>char(10)</option>
+                                            <option>nchar(10)</option>
+                                            <option>text</option>
+                                            <option>ntext</option>
+                                        </optgroup>
+                                        <optgroup label="Tarih/Zaman">
+                                            <option>datetime</option>
+                                            <option>datetime2</option>
+                                            <option>date</option>
+                                            <option>time</option>
+                                            <option>smalldatetime</option>
+                                            <option>datetimeoffset</option>
+                                        </optgroup>
+                                        <optgroup label="Binary">
+                                            <option>binary(50)</option>
+                                            <option>varbinary(50)</option>
+                                            <option>varbinary(MAX)</option>
+                                            <option>image</option>
+                                        </optgroup>
+                                        <optgroup label="Diğer">
+                                            <option>bit</option>
+                                            <option>uniqueidentifier</option>
+                                            <option>xml</option>
+                                            <option>geography</option>
+                                            <option>geometry</option>
+                                        </optgroup>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="text" class="form-control" placeholder="Default değer">
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" checked>
+                                        <label class="form-check-label text-sm-12">PK</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox">
+                                        <label class="form-check-label text-sm-12">Nullable</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-1">
+                                    <!-- İlk satır silinmez -->
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="addColumn()">+ Kolon
+                            Ekle</button>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-primary" onclick="createTable()" id="createTableBtn">Tablo
+                    Oluştur</button>
+                <button type="button" class="btn btn-primary" onclick="updateTable()" id="updateTableBtn"
+                    style="display: none;">Güncelle</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="~/js/diagram-canvas.js"></script>
+<script>
+    // Diagram Canvas başlat
+    let diagram;
+
+    document.addEventListener('DOMContentLoaded', async function () {
+        // Sadece proje seçildiğinde canvas başlat
+        @if (selectedProjectId.HasValue)
+            {
+                <text>
+                    diagram = new DiagramCanvas('diagramCanvas');
+                    // Diagram'ı yükle
+                    await loadDiagram(@selectedProjectId.Value);
+                </text>
+        }
+
+        // Modal kapatıldığında formu sıfırla
+        const createTableModal = document.getElementById('createTableModal');
+        if (createTableModal) {
+            createTableModal.addEventListener('hidden.bs.modal', function () {
+                resetModal();
+            });
+        }
+
+        // Diagram canvas'ına tıklama olayı ekle
+        const diagramCanvas = document.getElementById('diagramCanvas');
+        if (diagramCanvas) {
+            diagramCanvas.addEventListener('click', function (event) {
+                // Tıklanan tabloyu bul
+                const rect = diagramCanvas.getBoundingClientRect();
+                const x = event.clientX - rect.left;
+                const y = event.clientY - rect.top;
+
+                if (diagram) {
+                    const clickedTable = diagram.getTableAt(x, y);
+                    if (clickedTable) {
+                        showTableEditOptions(clickedTable);
+                    }
+                }
+            });
+        }
+    });
+
+    // Diagram'da seçilen tablo için düzenleme seçeneklerini göster
+    function showTableEditOptions(table) {
+        // Mevcut seçenekleri kaldır
+        const existingOptions = document.querySelector('.table-edit-options');
+        if (existingOptions) {
+            existingOptions.remove();
+        }
+
+        // Yeni seçenekler oluştur
+        const optionsDiv = document.createElement('div');
+        optionsDiv.className = 'table-edit-options';
+        optionsDiv.style.cssText = `
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #2d3748;
+            border: 1px solid #4a5568;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+        `;
+
+        optionsDiv.innerHTML = `
+            <div style="color: white; font-weight: bold; margin-bottom: 8px;">${table.name}</div>
+            <div style="display: flex; gap: 8px;">
+                <button class="btn btn-sm btn-primary" onclick="editTableFromDiagram('${table.name}')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="margin-right: 4px;">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" stroke-width="2"/>
+                        <path d="m18.5 2.5 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    Düzenle
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="deleteTableFromDiagram('${table.name}')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="margin-right: 4px;">
+                        <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                    Sil
+                </button>
+                <button class="btn btn-sm btn-secondary" onclick="closeTableEditOptions()">
+                    ✕
+                </button>
+            </div>
+        `;
+
+        document.body.appendChild(optionsDiv);
+    }
+
+    // Tablo düzenleme seçeneklerini kapat
+    function closeTableEditOptions() {
+        const existingOptions = document.querySelector('.table-edit-options');
+        if (existingOptions) {
+            existingOptions.remove();
+        }
+    }
+
+    // Diagram'dan tablo düzenleme
+    function editTableFromDiagram(tableName) {
+        // Diagram'daki tabloyu bul
+        if (diagram) {
+            const table = diagram.tables.find(t => t.name === tableName);
+            if (table) {
+                // Modal'ı aç ve tablo verilerini yükle
+                openEditModal(table);
+                closeTableEditOptions();
+                return;
+            }
+        }
+        alert('Tablo bulunamadı!');
+    }
+
+    // Düzenleme modal'ını aç ve tablo verilerini yükle
+    function openEditModal(table) {
+        // Modal'ı aç
+        const modalElement = document.getElementById('createTableModal');
+        const modal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
+        modal.show();
+
+        // Tablo adını yükle
+        document.getElementById('tableName').value = table.name;
+
+        // Kolonları temizle
+        const columnsContainer = document.getElementById('columnsContainer');
+        columnsContainer.innerHTML = '';
+
+        // Kolonları yükle
+        table.columns.forEach((column, index) => {
+            const columnName = column.name.replace(' [PK]', '');
+            const isPrimaryKey = column.name.includes(' [PK]');
+
+            const columnRow = document.createElement('div');
+            columnRow.className = 'row mb-2';
+            columnRow.innerHTML = `
+                <div class="col-md-3">
+                    <input type="text" class="form-control" placeholder="Kolon adı" value="${columnName}">
+                </div>
+                <div class="col-md-2">
+                    <select class="form-select">
+                        <optgroup label="Sayısal">
+                            <option value="int" ${column.type === 'int' ? 'selected' : ''}>int</option>
+                            <option value="bigint" ${column.type === 'bigint' ? 'selected' : ''}>bigint</option>
+                            <option value="smallint" ${column.type === 'smallint' ? 'selected' : ''}>smallint</option>
+                            <option value="tinyint" ${column.type === 'tinyint' ? 'selected' : ''}>tinyint</option>
+                            <option value="decimal(18,2)" ${column.type === 'decimal(18,2)' ? 'selected' : ''}>decimal(18,2)</option>
+                            <option value="numeric(18,2)" ${column.type === 'numeric(18,2)' ? 'selected' : ''}>numeric(18,2)</option>
+                            <option value="float" ${column.type === 'float' ? 'selected' : ''}>float</option>
+                            <option value="real" ${column.type === 'real' ? 'selected' : ''}>real</option>
+                            <option value="money" ${column.type === 'money' ? 'selected' : ''}>money</option>
+                            <option value="smallmoney" ${column.type === 'smallmoney' ? 'selected' : ''}>smallmoney</option>
+                        </optgroup>
+                        <optgroup label="Metin">
+                            <option value="varchar(100)" ${column.type === 'varchar(100)' ? 'selected' : ''}>varchar(100)</option>
+                            <option value="nvarchar(100)" ${column.type === 'nvarchar(100)' ? 'selected' : ''}>nvarchar(100)</option>
+                            <option value="char(10)" ${column.type === 'char(10)' ? 'selected' : ''}>char(10)</option>
+                            <option value="nchar(10)" ${column.type === 'nchar(10)' ? 'selected' : ''}>nchar(10)</option>
+                            <option value="text" ${column.type === 'text' ? 'selected' : ''}>text</option>
+                            <option value="ntext" ${column.type === 'ntext' ? 'selected' : ''}>ntext</option>
+                        </optgroup>
+                        <optgroup label="Tarih/Zaman">
+                            <option value="datetime" ${column.type === 'datetime' ? 'selected' : ''}>datetime</option>
+                            <option value="datetime2" ${column.type === 'datetime2' ? 'selected' : ''}>datetime2</option>
+                            <option value="date" ${column.type === 'date' ? 'selected' : ''}>date</option>
+                            <option value="time" ${column.type === 'time' ? 'selected' : ''}>time</option>
+                            <option value="smalldatetime" ${column.type === 'smalldatetime' ? 'selected' : ''}>smalldatetime</option>
+                            <option value="datetimeoffset" ${column.type === 'datetimeoffset' ? 'selected' : ''}>datetimeoffset</option>
+                        </optgroup>
+                        <optgroup label="Binary">
+                            <option value="binary(50)" ${column.type === 'binary(50)' ? 'selected' : ''}>binary(50)</option>
+                            <option value="varbinary(50)" ${column.type === 'varbinary(50)' ? 'selected' : ''}>varbinary(50)</option>
+                            <option value="varbinary(MAX)" ${column.type === 'varbinary(MAX)' ? 'selected' : ''}>varbinary(MAX)</option>
+                            <option value="image" ${column.type === 'image' ? 'selected' : ''}>image</option>
+                        </optgroup>
+                        <optgroup label="Diğer">
+                            <option value="bit" ${column.type === 'bit' ? 'selected' : ''}>bit</option>
+                            <option value="uniqueidentifier" ${column.type === 'uniqueidentifier' ? 'selected' : ''}>uniqueidentifier</option>
+                            <option value="xml" ${column.type === 'xml' ? 'selected' : ''}>xml</option>
+                            <option value="geography" ${column.type === 'geography' ? 'selected' : ''}>geography</option>
+                            <option value="geometry" ${column.type === 'geometry' ? 'selected' : ''}>geometry</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <input type="text" class="form-control" placeholder="Default değer">
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" ${isPrimaryKey ? 'checked' : ''}>
+                        <label class="form-check-label text-sm-12">PK</label>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox">
+                        <label class="form-check-label text-sm-12">Nullable</label>
+                    </div>
+                </div>
+                <div class="col-md-1">
+                    ${index > 0 ? '<button type="button" class="btn btn-sm btn-danger" onclick="removeColumn(this)">×</button>' : ''}
+                </div>
+            `;
+            columnsContainer.appendChild(columnRow);
+        });
+
+        // Modal başlığını değiştir
+        document.getElementById('createTableModalLabel').textContent = 'Tablo Düzenle';
+
+        // Update butonunu göster, Create butonunu gizle
+        const createBtn = document.getElementById('createTableBtn');
+        const updateBtn = document.getElementById('updateTableBtn');
+        if (createBtn) createBtn.style.display = 'none';
+        if (updateBtn) {
+            updateBtn.style.display = 'inline-block';
+            updateBtn.setAttribute('data-table-name', table.name);
+        }
+    }
+
+    // Diagram'dan tablo silme
+    function deleteTableFromDiagram(tableName) {
+        if (confirm(`"${tableName}" tablosunu silmek istediğinizden emin misiniz?`)) {
+            // Tablo kartını bul ve sil
+            const tableCards = document.querySelectorAll('.table-card');
+            for (let card of tableCards) {
+                if (card.querySelector('.table-card-title').textContent === tableName) {
+                    const tableId = card.getAttribute('data-table-id');
+                    deleteTable(tableId);
+                    closeTableEditOptions();
+                    return;
+                }
+            }
+            alert('Tablo bulunamadı!');
+        }
+    }
+
+    // İlişki oluşturma modunu başlat
+    function startConnectionMode() {
+        // Önce diagram'ın var olup olmadığını kontrol et
+        if (typeof diagram === 'undefined' || !diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+
+        if (diagram.tables.length < 2) {
+            alert('İlişki oluşturmak için en az 2 tablo gerekli!');
+            return;
+        }
+
+        // Direkt popup aç
+        showConnectionModal();
+    }
+
+    // İlişki oluşturma modal'ını göster
+    function showConnectionModal() {
+        // Modal HTML'i oluştur
+        const modalHtml = `
+            <div class="modal fade" id="connectionModal" tabindex="-1" aria-labelledby="connectionModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="connectionModalLabel">İlişki Oluştur</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label">İlişki Tipi:</label>
+                                <select class="form-select" id="connectionType">
+                                    <option value="one-to-many">One-to-Many (1:N)</option>
+                                    <option value="one-to-one">One-to-One (1:1)</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kaynak Tablo:</label>
+                                <select class="form-select" id="fromTable">
+                                    <option value="">Tablo seçin...</option>
+                                    ${diagram.tables.map(table => `<option value="${table.id}">${table.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kaynak Kolon:</label>
+                                <select class="form-select" id="fromColumn" disabled>
+                                    <option value="">Önce tablo seçin</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Hedef Tablo:</label>
+                                <select class="form-select" id="toTable">
+                                    <option value="">Tablo seçin...</option>
+                                    ${diagram.tables.map(table => `<option value="${table.id}">${table.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Hedef Kolon:</label>
+                                <select class="form-select" id="toColumn" disabled>
+                                    <option value="">Önce tablo seçin</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                            <button type="button" class="btn btn-primary" onclick="createConnectionFromModal()">İlişki Oluştur</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // Modal'ı DOM'a ekle
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        // Modal'ı göster
+        const modal = new bootstrap.Modal(document.getElementById('connectionModal'));
+        modal.show();
+
+        // Tablo seçimi değiştiğinde kolonları güncelle
+        document.getElementById('fromTable').addEventListener('change', function () {
+            updateColumns('fromColumn', this.value);
+        });
+
+        document.getElementById('toTable').addEventListener('change', function () {
+            updateColumns('toColumn', this.value);
+        });
+
+        // Modal kapatıldığında temizle
+        document.getElementById('connectionModal').addEventListener('hidden.bs.modal', function () {
+            this.remove();
+        });
+    }
+
+    // Kolonları güncelle
+    function updateColumns(selectId, tableId) {
+        const select = document.getElementById(selectId);
+        const table = diagram.tables.find(t => t.id == tableId);
+
+        if (table) {
+            select.disabled = false;
+            select.innerHTML = '<option value="">Kolon seçin...</option>';
+            table.columns.forEach(column => {
+                const option = document.createElement('option');
+                option.value = column.name;
+                option.textContent = column.name;
+                select.appendChild(option);
+            });
+        } else {
+            select.disabled = true;
+            select.innerHTML = '<option value="">Önce tablo seçin</option>';
+        }
+    }
+
+    // Modal'dan ilişki oluştur
+    function createConnectionFromModal() {
+        const connectionType = document.getElementById('connectionType').value;
+        const fromTableId = document.getElementById('fromTable').value;
+        const fromColumn = document.getElementById('fromColumn').value;
+        const toTableId = document.getElementById('toTable').value;
+        const toColumn = document.getElementById('toColumn').value;
+
+        if (!fromTableId || !fromColumn || !toTableId || !toColumn) {
+            alert('Lütfen tüm alanları doldurun!');
+            return;
+        }
+
+        if (fromTableId === toTableId) {
+            alert('Kaynak ve hedef tablo aynı olamaz!');
+            return;
+        }
+
+        const connection = {
+            id: Date.now(),
+            from: parseInt(fromTableId),
+            to: parseInt(toTableId),
+            fromColumn: fromColumn,
+            toColumn: toColumn,
+            type: connectionType
+        };
+
+        diagram.connections.push(connection);
+        diagram.render();
+
+        // Modal'ı kapat
+        const modal = bootstrap.Modal.getInstance(document.getElementById('connectionModal'));
+        if (modal) {
+            modal.hide();
+        }
+
+        alert(`İlişki başarıyla oluşturuldu!\n${diagram.tables.find(t => t.id == fromTableId).name}.${fromColumn} → ${diagram.tables.find(t => t.id == toTableId).name}.${toColumn} (${connectionType === 'one-to-many' ? '1:N' : '1:1'})`);
+    }
+
+    // İlişkileri görüntüle ve yönet
+    function showConnections() {
+        if (typeof diagram === 'undefined' || !diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+
+        if (diagram.connections.length === 0) {
+            alert('Henüz hiç ilişki oluşturulmamış!');
+            return;
+        }
+
+        showConnectionsModal();
+    }
+
+    // İlişkileri yönetme modal'ı
+    function showConnectionsModal() {
+        // Mevcut modal'ı kaldır
+        const existingModal = document.getElementById('connectionsListModal');
+        if (existingModal) {
+            existingModal.remove();
+        }
+
+        // Modal HTML'i oluştur
+        const modalHtml = `
+            <div class="modal fade" id="connectionsListModal" tabindex="-1">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">İlişkileri Yönet</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Kaynak Tablo</th>
+                                            <th>Kaynak Kolon</th>
+                                            <th>Hedef Tablo</th>
+                                            <th>Hedef Kolon</th>
+                                            <th>Tip</th>
+                                            <th>İşlemler</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="connectionsList">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        // İlişkileri listele
+        const tbody = document.getElementById('connectionsList');
+        diagram.connections.forEach((conn, index) => {
+            const fromTable = diagram.tables.find(t => t.id === conn.from);
+            const toTable = diagram.tables.find(t => t.id === conn.to);
+
+            if (fromTable && toTable) {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${fromTable.name}</td>
+                    <td>${conn.fromColumn}</td>
+                    <td>${toTable.name}</td>
+                    <td>${conn.toColumn}</td>
+                    <td>${conn.type === 'one-to-many' ? '1:N' : '1:1'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="editConnection(${index})">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" stroke-width="2"/>
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2"/>
+                            </svg>
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteConnection(${index})">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2"/>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            }
+        });
+
+        // Modal'ı göster
+        const modal = new bootstrap.Modal(document.getElementById('connectionsListModal'));
+        modal.show();
+    }
+
+    // İlişkiyi düzenle
+    function editConnection(index) {
+        const conn = diagram.connections[index];
+        const fromTable = diagram.tables.find(t => t.id === conn.from);
+        const toTable = diagram.tables.find(t => t.id === conn.to);
+
+        // Düzenleme modal'ını oluştur
+        const editModalHtml = `
+            <div class="modal fade" id="editConnectionModal" tabindex="-1">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">İlişkiyi Düzenle</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label">İlişki Tipi</label>
+                                <select class="form-select" id="editConnectionType">
+                                    <option value="one-to-one" ${conn.type === 'one-to-one' ? 'selected' : ''}>1:1 (Bire Bir)</option>
+                                    <option value="one-to-many" ${conn.type === 'one-to-many' ? 'selected' : ''}>1:N (Bire Çok)</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kaynak Tablo</label>
+                                <select class="form-select" id="editFromTable" onchange="updateEditFromColumns()">
+                                    ${diagram.tables.map(t => `<option value="${t.id}" ${t.id === conn.from ? 'selected' : ''}>${t.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kaynak Kolon</label>
+                                <select class="form-select" id="editFromColumn">
+                                    ${fromTable.columns.map(c => `<option value="${c.name}" ${c.name === conn.fromColumn ? 'selected' : ''}>${c.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Hedef Tablo</label>
+                                <select class="form-select" id="editToTable" onchange="updateEditToColumns()">
+                                    ${diagram.tables.map(t => `<option value="${t.id}" ${t.id === conn.to ? 'selected' : ''}>${t.name}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Hedef Kolon</label>
+                                <select class="form-select" id="editToColumn">
+                                    ${toTable.columns.map(c => `<option value="${c.name}" ${c.name === conn.toColumn ? 'selected' : ''}>${c.name}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                            <button type="button" class="btn btn-primary" onclick="updateConnection(${index})">Güncelle</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // Mevcut edit modal'ı kaldır
+        const existingEditModal = document.getElementById('editConnectionModal');
+        if (existingEditModal) {
+            existingEditModal.remove();
+        }
+
+        document.body.insertAdjacentHTML('beforeend', editModalHtml);
+        const editModal = new bootstrap.Modal(document.getElementById('editConnectionModal'));
+        editModal.show();
+    }
+
+    // Düzenleme modal'ında kolon listelerini güncelle
+    function updateEditFromColumns() {
+        const tableId = parseInt(document.getElementById('editFromTable').value);
+        const table = diagram.tables.find(t => t.id === tableId);
+        const select = document.getElementById('editFromColumn');
+
+        select.innerHTML = table.columns.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+    }
+
+    function updateEditToColumns() {
+        const tableId = parseInt(document.getElementById('editToTable').value);
+        const table = diagram.tables.find(t => t.id === tableId);
+        const select = document.getElementById('editToColumn');
+
+        select.innerHTML = table.columns.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+    }
+
+    // İlişkiyi güncelle
+    function updateConnection(index) {
+        const type = document.getElementById('editConnectionType').value;
+        const fromTableId = parseInt(document.getElementById('editFromTable').value);
+        const fromColumn = document.getElementById('editFromColumn').value;
+        const toTableId = parseInt(document.getElementById('editToTable').value);
+        const toColumn = document.getElementById('editToColumn').value;
+
+        // İlişkiyi güncelle
+        diagram.connections[index] = {
+            from: fromTableId,
+            to: toTableId,
+            fromColumn: fromColumn,
+            toColumn: toColumn,
+            type: type
+        };
+
+        diagram.render();
+
+        // Modal'ları kapat
+        bootstrap.Modal.getInstance(document.getElementById('editConnectionModal')).hide();
+        bootstrap.Modal.getInstance(document.getElementById('connectionsListModal')).hide();
+
+        alert('İlişki başarıyla güncellendi!');
+    }
+
+    // İlişkiyi sil
+    function deleteConnection(index) {
+        if (confirm('Bu ilişkiyi silmek istediğinizden emin misiniz?')) {
+            diagram.connections.splice(index, 1);
+            diagram.render();
+
+            // Modal'ı kapat ve yeniden aç
+            bootstrap.Modal.getInstance(document.getElementById('connectionsListModal')).hide();
+
+            if (diagram.connections.length > 0) {
+                showConnectionsModal();
+            } else {
+                alert('Tüm ilişkiler silindi!');
+            }
+        }
+    }
+
+    // Global confirmConnection fonksiyonu
+    window.confirmConnection = function () {
+        if (window.diagram) {
+            window.diagram.confirmConnection();
+        }
+    };
+
+    function addSampleTable() {
+        if (!diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+        const tableNames = ['Ürünler', 'Kategoriler', 'Yorumlar', 'Adresler'];
+        const randomName = tableNames[Math.floor(Math.random() * tableNames.length)];
+        const x = Math.random() * (diagram.canvas.width - 200);
+        const y = Math.random() * (diagram.canvas.height - 150);
+
+        diagram.addTable(randomName, x, y, [
+            { name: 'Id', type: 'int' },
+            { name: 'Ad', type: 'nvarchar(100)' }
+        ]);
+    }
+
+    function clearCanvas() {
+        if (!diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+        if (confirm('Tüm tabloları silmek istediğinizden emin misiniz?')) {
+            diagram.tables = [];
+            diagram.connections = [];
+            diagram.render();
+        }
+    }
+
+    async function saveDiagram() {
+        if (!diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+
+        const projectSelector = document.getElementById('projectSelector');
+        if (!projectSelector || !projectSelector.value) {
+            alert('Lütfen bir proje seçin!');
+            return;
+        }
+
+        const selectedProjectId = parseInt(projectSelector.value);
+
+        // Diagram verilerini hazırla
+        const data = {
+            projectId: selectedProjectId,
+            tables: diagram.tables.map(t => ({
+                id: t.id,
+                name: t.name,
+                x: t.x,
+                y: t.y,
+                width: t.width,
+                height: t.height,
+                columns: t.columns.map(c => ({
+                    name: c.name.replace(' [PK]', '').replace(' [FK]', ''),
+                    type: c.type,
+                    defaultValue: c.defaultValue || null,
+                    isPrimaryKey: c.isPrimaryKey || c.name.includes('[PK]'),
+                    isNullable: c.isNullable !== undefined ? c.isNullable : !c.name.includes('[PK]')
+                }))
+            })),
+            connections: diagram.connections.map(c => ({
+                from: c.from,
+                to: c.to,
+                fromColumn: c.fromColumn.replace(' [PK]', '').replace(' [FK]', ''),
+                toColumn: c.toColumn.replace(' [PK]', '').replace(' [FK]', ''),
+                type: c.type
+            }))
+        };
+
+        try {
+            const response = await fetch('/Database/SaveDiagram', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                alert('Diagram başarıyla kaydedildi!');
+            } else {
+                alert('Hata: ' + result.message);
+            }
+        } catch (error) {
+            console.error('Kaydetme hatası:', error);
+            alert('Diagram kaydedilirken bir hata oluştu!');
+        }
+    }
+
+    // Proje seçildiğinde diagram'ı yükle
+    async function loadDiagram(projectId) {
+        try {
+            const response = await fetch(`/Database/GetDiagram?projectId=${projectId}`);
+            const result = await response.json();
+
+            if (result.success && result.data) {
+                // Diagram verilerini canvas'a yükle
+                diagram.tables = result.data.tables || [];
+                diagram.connections = result.data.connections || [];
+                diagram.render();
+            } else {
+                // Yeni diagram - temiz başla
+                diagram.tables = [];
+                diagram.connections = [];
+                diagram.render();
+            }
+        } catch (error) {
+            console.error('Diagram yükleme hatası:', error);
+        }
+    }
+
+    function clearDiagram() {
+        if (!diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+
+        if (confirm('Tüm tabloları ve ilişkileri silmek istediğinizden emin misiniz?')) {
+            diagram.tables = [];
+            diagram.connections = [];
+            diagram.render();
+            alert('Diagram temizlendi!');
+        }
+    }
+
+    // Modal - Tablo oluşturma fonksiyonları
+    function addColumn() {
+        const container = document.getElementById('columnsContainer');
+        const newRow = document.createElement('div');
+        newRow.className = 'row mb-2';
+        newRow.innerHTML = `
+            <div class="col-md-3">
+                <input type="text" class="form-control" placeholder="Kolon adı">
+            </div>
+            <div class="col-md-2">
+                <select class="form-select">
+                    <optgroup label="Sayısal">
+                        <option>int</option>
+                        <option>bigint</option>
+                        <option>smallint</option>
+                        <option>tinyint</option>
+                        <option>decimal(18,2)</option>
+                        <option>numeric(18,2)</option>
+                        <option>float</option>
+                        <option>real</option>
+                        <option>money</option>
+                        <option>smallmoney</option>
+                    </optgroup>
+                    <optgroup label="Metin">
+                        <option>varchar(50)</option>
+                        <option>varchar(100)</option>
+                        <option>varchar(250)</option>
+                        <option>varchar(MAX)</option>
+                        <option selected>nvarchar(100)</option>
+                        <option>nvarchar(250)</option>
+                        <option>nvarchar(500)</option>
+                        <option>nvarchar(MAX)</option>
+                        <option>char(10)</option>
+                        <option>nchar(10)</option>
+                        <option>text</option>
+                        <option>ntext</option>
+                    </optgroup>
+                    <optgroup label="Tarih/Zaman">
+                        <option>datetime</option>
+                        <option>datetime2</option>
+                        <option>date</option>
+                        <option>time</option>
+                        <option>smalldatetime</option>
+                        <option>datetimeoffset</option>
+                    </optgroup>
+                    <optgroup label="Binary">
+                        <option>binary(50)</option>
+                        <option>varbinary(50)</option>
+                        <option>varbinary(MAX)</option>
+                        <option>image</option>
+                    </optgroup>
+                    <optgroup label="Diğer">
+                        <option>bit</option>
+                        <option>uniqueidentifier</option>
+                        <option>xml</option>
+                        <option>geography</option>
+                        <option>geometry</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <input type="text" class="form-control" placeholder="Default değer">
+            </div>
+            <div class="col-md-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox">
+                    <label class="form-check-label text-sm-12">PK</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" checked>
+                    <label class="form-check-label text-sm-12">Nullable</label>
+                </div>
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-sm btn-transparent" onclick="this.parentElement.parentElement.remove()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                </button>
+            </div>
+        `;
+        container.appendChild(newRow);
+    }
+
+    function createTable() {
+        const tableName = document.getElementById('tableName').value;
+
+        if (!tableName) {
+            alert('Lütfen tablo adı girin!');
+            return;
+        }
+
+        if (!diagram) {
+            alert('Önce bir proje seçin!');
+            return;
+        }
+
+        // Kolonları topla
+        const rows = document.querySelectorAll('#columnsContainer .row');
+        const columns = [];
+
+        rows.forEach(row => {
+            const inputs = row.querySelectorAll('input[type="text"]');
+            const nameInput = inputs[0]; // İlk input: Kolon adı
+            const defaultInput = inputs[1]; // İkinci input: Default değer
+            const typeSelect = row.querySelector('select');
+            const checkboxes = row.querySelectorAll('input[type="checkbox"]');
+            const isPrimaryKey = checkboxes[0]; // İlk checkbox: PK
+            const isNullable = checkboxes[1]; // İkinci checkbox: Nullable
+
+            if (nameInput && nameInput.value) {
+                const column = {
+                    name: nameInput.value,
+                    type: typeSelect ? typeSelect.value : 'nvarchar(100)',
+                    isPrimaryKey: isPrimaryKey ? isPrimaryKey.checked : false,
+                    isNullable: isNullable ? isNullable.checked : true
+                };
+
+                // Default değer varsa ekle
+                if (defaultInput && defaultInput.value) {
+                    column.defaultValue = defaultInput.value;
+                }
+
+                columns.push(column);
+            }
+        });
+
+        // Canvas'a tablo ekle - diagram formatına uygun şekilde
+        const x = Math.random() * (diagram.canvas.width - 250) + 50;
+        const y = Math.random() * (diagram.canvas.height - 200) + 50;
+        const diagramColumns = columns.map(col => ({
+            name: col.name + (col.isPrimaryKey ? ' [PK]' : ''),
+            type: col.type
+        }));
+        diagram.addTable(tableName, x, y, diagramColumns);
+
+        // Tablo listesi artık yok, sadece diagram'da gösteriliyor
+
+        // Modal'ı kapat
+        const modalElement = document.getElementById('createTableModal');
+        const modal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
+        modal.hide();
+
+        // Formu sıfırla
+        resetModal();
+
+        alert('✅ Tablo canvas\'a eklendi!');
+    }
+</script>
+
+@section Scripts {
+    <script>
+        // Tablo düzenleme fonksiyonu
+        function editTable(tableId) {
+            const tableCard = document.querySelector(`[data-table-id="${tableId}"]`);
+            const tableName = tableCard.querySelector('.table-card-title').textContent;
+
+            // Modal'ı aç ve mevcut verileri doldur
+            document.getElementById('tableName').value = tableName;
+
+            // Kolonları temizle ve mevcut verileri yükle
+            const container = document.getElementById('columnsContainer');
+            container.innerHTML = '';
+
+            // Tablo kartından kolon bilgilerini al
+            const columnElements = tableCard.querySelectorAll('.table-column');
+            columnElements.forEach((columnElement, index) => {
+                const columnName = columnElement.querySelector('.column-name').textContent;
+                const columnType = columnElement.querySelector('.column-type').textContent;
+                const isPrimaryKey = columnElement.querySelector('.constraint-badge') !== null;
+
+                // Yeni kolon satırı oluştur
+                const newRow = document.createElement('div');
+                newRow.className = 'row mb-2';
+                newRow.innerHTML = `
+                        <div class="col-md-3">
+                            <input type="text" class="form-control" placeholder="Kolon adı" value="${columnName}">
+                        </div>
+                        <div class="col-md-3">
+                            <select class="form-select">
+                                <optgroup label="Sayısal">
+                                    <option value="int" ${columnType === 'int' ? 'selected' : ''}>int</option>
+                                    <option value="bigint" ${columnType === 'bigint' ? 'selected' : ''}>bigint</option>
+                                    <option value="smallint" ${columnType === 'smallint' ? 'selected' : ''}>smallint</option>
+                                    <option value="tinyint" ${columnType === 'tinyint' ? 'selected' : ''}>tinyint</option>
+                                    <option value="decimal(18,2)" ${columnType === 'decimal(18,2)' ? 'selected' : ''}>decimal(18,2)</option>
+                                    <option value="numeric(18,2)" ${columnType === 'numeric(18,2)' ? 'selected' : ''}>numeric(18,2)</option>
+                                    <option value="float" ${columnType === 'float' ? 'selected' : ''}>float</option>
+                                    <option value="real" ${columnType === 'real' ? 'selected' : ''}>real</option>
+                                    <option value="money" ${columnType === 'money' ? 'selected' : ''}>money</option>
+                                    <option value="smallmoney" ${columnType === 'smallmoney' ? 'selected' : ''}>smallmoney</option>
+                                </optgroup>
+                                <optgroup label="Metin">
+                                    <option value="varchar(50)" ${columnType === 'varchar(50)' ? 'selected' : ''}>varchar(50)</option>
+                                    <option value="varchar(100)" ${columnType === 'varchar(100)' ? 'selected' : ''}>varchar(100)</option>
+                                    <option value="varchar(250)" ${columnType === 'varchar(250)' ? 'selected' : ''}>varchar(250)</option>
+                                    <option value="varchar(MAX)" ${columnType === 'varchar(MAX)' ? 'selected' : ''}>varchar(MAX)</option>
+                                    <option value="nvarchar(100)" ${columnType === 'nvarchar(100)' ? 'selected' : ''}>nvarchar(100)</option>
+                                    <option value="nvarchar(250)" ${columnType === 'nvarchar(250)' ? 'selected' : ''}>nvarchar(250)</option>
+                                    <option value="nvarchar(500)" ${columnType === 'nvarchar(500)' ? 'selected' : ''}>nvarchar(500)</option>
+                                    <option value="nvarchar(MAX)" ${columnType === 'nvarchar(MAX)' ? 'selected' : ''}>nvarchar(MAX)</option>
+                                    <option value="char(10)" ${columnType === 'char(10)' ? 'selected' : ''}>char(10)</option>
+                                    <option value="nchar(10)" ${columnType === 'nchar(10)' ? 'selected' : ''}>nchar(10)</option>
+                                    <option value="text" ${columnType === 'text' ? 'selected' : ''}>text</option>
+                                    <option value="ntext" ${columnType === 'ntext' ? 'selected' : ''}>ntext</option>
+                                </optgroup>
+                                <optgroup label="Tarih/Zaman">
+                                    <option value="datetime" ${columnType === 'datetime' ? 'selected' : ''}>datetime</option>
+                                    <option value="datetime2" ${columnType === 'datetime2' ? 'selected' : ''}>datetime2</option>
+                                    <option value="date" ${columnType === 'date' ? 'selected' : ''}>date</option>
+                                    <option value="time" ${columnType === 'time' ? 'selected' : ''}>time</option>
+                                    <option value="smalldatetime" ${columnType === 'smalldatetime' ? 'selected' : ''}>smalldatetime</option>
+                                    <option value="datetimeoffset" ${columnType === 'datetimeoffset' ? 'selected' : ''}>datetimeoffset</option>
+                                </optgroup>
+                                <optgroup label="Binary">
+                                    <option value="binary(50)" ${columnType === 'binary(50)' ? 'selected' : ''}>binary(50)</option>
+                                    <option value="varbinary(50)" ${columnType === 'varbinary(50)' ? 'selected' : ''}>varbinary(50)</option>
+                                    <option value="varbinary(MAX)" ${columnType === 'varbinary(MAX)' ? 'selected' : ''}>varbinary(MAX)</option>
+                                    <option value="image" ${columnType === 'image' ? 'selected' : ''}>image</option>
+                                </optgroup>
+                                <optgroup label="Diğer">
+                                    <option value="bit" ${columnType === 'bit' ? 'selected' : ''}>bit</option>
+                                    <option value="uniqueidentifier" ${columnType === 'uniqueidentifier' ? 'selected' : ''}>uniqueidentifier</option>
+                                    <option value="xml" ${columnType === 'xml' ? 'selected' : ''}>xml</option>
+                                    <option value="geography" ${columnType === 'geography' ? 'selected' : ''}>geography</option>
+                                    <option value="geometry" ${columnType === 'geometry' ? 'selected' : ''}>geometry</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" class="form-control" placeholder="Default değer">
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" ${isPrimaryKey ? 'checked' : ''}>
+                                <label class="form-check-label text-sm-12">PK</label>
+                            </div>
+                        </div>
+                        <div class="col-md-1">
+                            ${index === 0 ? '<!-- İlk satır silinmez -->' : '<button type="button" class="btn btn-sm btn-transparent" onclick="this.parentElement.parentElement.remove()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2"/></svg></button>'}
+                        </div>
+                    `;
+                container.appendChild(newRow);
+            });
+
+            // Modal'ı aç
+            const modal = new bootstrap.Modal(document.getElementById('createTableModal'));
+            modal.show();
+
+            // Modal başlığını değiştir
+            document.getElementById('createTableModalLabel').textContent = 'Tablo Düzenle';
+
+            // Tablo oluştur butonunu güncelle
+            const createBtn = document.querySelector('#createTableModal .btn-primary');
+            createBtn.textContent = 'Güncelle';
+            createBtn.setAttribute('onclick', 'updateTable(' + tableId + ')');
+        }
+
+        // Tablo silme fonksiyonu
+        function deleteTable(tableId) {
+            if (confirm('Bu tabloyu silmek istediğinizden emin misiniz?')) {
+                const tableCard = document.querySelector(`[data-table-id="${tableId}"]`);
+                const tableName = tableCard.querySelector('.table-card-title').textContent;
+
+                // Tablo kartını sil
+                tableCard.remove();
+
+                // Diagram'dan da sil
+                if (diagram) {
+                    diagram.tables = diagram.tables.filter(table => table.name !== tableName);
+                    diagram.render();
+                }
+
+                // Eğer hiç tablo kalmadıysa boş durumu göster
+                const tablesList = document.getElementById('tablesList');
+                const remainingTables = tablesList.querySelectorAll('.table-card');
+                if (remainingTables.length === 0) {
+                    const emptyState = document.getElementById('emptyState');
+                    if (emptyState) {
+                        emptyState.style.display = 'block';
+                    }
+                }
+
+                alert('Tablo başarıyla silindi!');
+            }
+        }
+
+        // Tablo güncelleme fonksiyonu
+        function updateTable(tableId) {
+            const tableName = document.getElementById('tableName').value;
+            if (!tableName.trim()) {
+                alert('Tablo adı gerekli!');
+                return;
+            }
+
+            // Kolonları topla
+            const rows = document.querySelectorAll('#columnsContainer .row');
+            const columns = [];
+
+            rows.forEach(row => {
+                const inputs = row.querySelectorAll('input[type="text"]');
+                const nameInput = inputs[0]; // İlk input: Kolon adı
+                const defaultInput = inputs[1]; // İkinci input: Default değer
+                const typeSelect = row.querySelector('select');
+                const checkboxes = row.querySelectorAll('input[type="checkbox"]');
+                const isPrimaryKey = checkboxes[0]; // İlk checkbox: PK
+                const isNullable = checkboxes[1]; // İkinci checkbox: Nullable
+
+                if (nameInput && nameInput.value) {
+                    const column = {
+                        name: nameInput.value,
+                        type: typeSelect ? typeSelect.value : 'nvarchar(100)',
+                        defaultValue: defaultInput ? defaultInput.value : '',
+                        isPrimaryKey: isPrimaryKey ? isPrimaryKey.checked : false,
+                        isNullable: isNullable ? isNullable.checked : true
+                    };
+                    columns.push(column);
+                }
+            });
+
+            // Eski tablo adını al (update butonundan)
+            const updateBtn = document.getElementById('updateTableBtn');
+            const oldTableName = updateBtn ? updateBtn.getAttribute('data-table-name') : null;
+
+            // Diagram'daki tabloyu da güncelle
+            if (diagram) {
+                const tableIndex = diagram.tables.findIndex(table => table.name === oldTableName);
+                if (tableIndex !== -1) {
+                    // Tablo adını güncelle
+                    diagram.tables[tableIndex].name = tableName;
+
+                    // Kolonları güncelle - diagram formatına uygun şekilde
+                    diagram.tables[tableIndex].columns = columns.map(col => ({
+                        name: col.name + (col.isPrimaryKey ? ' [PK]' : ''),
+                        type: col.type
+                    }));
+
+                    // Tablo yüksekliğini yeniden hesapla
+                    diagram.tables[tableIndex].height = 50 + (columns.length * 30);
+
+                    // Canvas'ı yeniden çiz
+                    diagram.render();
+                }
+            }
+
+            // Modal'ı kapat
+            const modalElement = document.getElementById('createTableModal');
+            const modal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
+            modal.hide();
+
+            // Modal'ı sıfırla
+            resetModal();
+
+            alert('Tablo başarıyla güncellendi!');
+        }
+
+        // Modal'ı sıfırlama fonksiyonu
+        function resetModal() {
+            document.getElementById('tableName').value = '';
+            document.getElementById('createTableModalLabel').textContent = 'Yeni Tablo Oluştur';
+
+            // Create butonunu göster, Update butonunu gizle
+            const createBtn = document.getElementById('createTableBtn');
+            const updateBtn = document.getElementById('updateTableBtn');
+            if (createBtn) {
+                createBtn.style.display = 'inline-block';
+            }
+            if (updateBtn) {
+                updateBtn.style.display = 'none';
+                updateBtn.removeAttribute('data-table-name');
+            }
+
+            // Kolonları sıfırla - Orijinal HTML ile aynı
+            const container = document.getElementById('columnsContainer');
+            container.innerHTML = `
+                    <div class="row mb-2">
+                        <div class="col-md-3">
+                            <input type="text" class="form-control" placeholder="Kolon adı" value="Id">
+                        </div>
+                        <div class="col-md-2">
+                            <select class="form-select">
+                                <optgroup label="Sayısal">
+                                    <option selected>int</option>
+                                    <option>bigint</option>
+                                    <option>smallint</option>
+                                    <option>tinyint</option>
+                                    <option>decimal(18,2)</option>
+                                    <option>numeric(18,2)</option>
+                                    <option>float</option>
+                                    <option>real</option>
+                                    <option>money</option>
+                                    <option>smallmoney</option>
+                                </optgroup>
+                                <optgroup label="Metin">
+                                    <option>varchar(50)</option>
+                                    <option>varchar(100)</option>
+                                    <option>varchar(250)</option>
+                                    <option>varchar(MAX)</option>
+                                    <option>nvarchar(100)</option>
+                                    <option>nvarchar(250)</option>
+                                    <option>nvarchar(500)</option>
+                                    <option>nvarchar(MAX)</option>
+                                    <option>char(10)</option>
+                                    <option>nchar(10)</option>
+                                    <option>text</option>
+                                    <option>ntext</option>
+                                </optgroup>
+                                <optgroup label="Tarih/Zaman">
+                                    <option>datetime</option>
+                                    <option>datetime2</option>
+                                    <option>date</option>
+                                    <option>time</option>
+                                    <option>smalldatetime</option>
+                                    <option>datetimeoffset</option>
+                                </optgroup>
+                                <optgroup label="Binary">
+                                    <option>binary(50)</option>
+                                    <option>varbinary(50)</option>
+                                    <option>varbinary(MAX)</option>
+                                    <option>image</option>
+                                </optgroup>
+                                <optgroup label="Diğer">
+                                    <option>bit</option>
+                                    <option>uniqueidentifier</option>
+                                    <option>xml</option>
+                                    <option>geography</option>
+                                    <option>geometry</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <input type="text" class="form-control" placeholder="Default değer">
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" checked>
+                                <label class="form-check-label text-sm-12">PK</label>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox">
+                                <label class="form-check-label text-sm-12">Nullable</label>
+                            </div>
+                        </div>
+                        <div class="col-md-1">
+                            <!-- İlk satır silinmez -->
+                        </div>
+                    </div>
+                `;
+        }
+
+        // Manual resize handle
+        function addResizeHandle() {
+            const canvas = document.getElementById('diagramCanvas');
+            if (!canvas) return;
+
+            // Remove existing handle if any
+            const existingHandle = document.getElementById('resizeHandle');
+            if (existingHandle) {
+                existingHandle.remove();
+            }
+
+            const handle = document.createElement('div');
+            handle.id = 'resizeHandle';
+            handle.style.cssText = `
+                    position: absolute;
+                    bottom: 0;
+                    right: 0;
+                    width: 20px;
+                    height: 20px;
+                    background: linear-gradient(-45deg, transparent 0%, transparent 30%, #666 30%, #666 40%, transparent 40%, transparent 60%, #666 60%, #666 70%, transparent 70%);
+                    cursor: se-resize;
+                    pointer-events: auto;
+                    z-index: 10;
+                    border-radius: 0 0 8px 0;
+                `;
+
+            handle.addEventListener('mousedown', startResize);
+            canvas.parentElement.style.position = 'relative';
+            canvas.parentElement.appendChild(handle);
+        }
+
+        function startResize(e) {
+            e.preventDefault();
+            const canvas = document.getElementById('diagramCanvas');
+            const startY = e.clientY;
+            const startHeight = canvas.offsetHeight;
+
+            function doResize(e) {
+                const newHeight = startHeight + (e.clientY - startY);
+                if (newHeight >= 400) { // Minimum height
+                    canvas.style.height = newHeight + 'px';
+                    if (diagram) {
+                        diagram.resizeCanvas();
+                    }
+                }
+            }
+
+            function stopResize() {
+                document.removeEventListener('mousemove', doResize);
+                document.removeEventListener('mouseup', stopResize);
+            }
+
+            document.addEventListener('mousemove', doResize);
+            document.addEventListener('mouseup', stopResize);
+        }
+
+        // Add resize handle when page loads
+        document.addEventListener('DOMContentLoaded', function () {
+            addResizeHandle();
+        });
+
+    </script>
+}

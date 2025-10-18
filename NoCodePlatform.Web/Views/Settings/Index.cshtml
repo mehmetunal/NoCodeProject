@@ -1,0 +1,134 @@
+@{
+    ViewData["Title"] = "Ayarlar";
+}
+
+@* Ayarlar Ekranı *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="page-title">Doğrulama Kuralları</h1>
+        </div>
+    </div>
+
+    <div class="section-title">Ön Tanımlı Kurallar</div>
+
+    @* Ön Tanımlı Kurallar *@
+    <div class="d-flex flex-wrap gap-2 px-3 pb-3">
+        <span class="badge-pill">E-posta Formatı</span>
+        <span class="badge-pill">Sayısal Aralık</span>
+        <span class="badge-pill">Şifre Gücü</span>
+    </div>
+
+    <div class="section-title">Yeni Kural Ekle</div>
+
+    <div class="row g-3 px-3">
+        @* Kural Adı *@
+        <div class="col-md-12">
+            <div class="form-group">
+                <label class="form-label">Kural Adı</label>
+                <input type="text" class="form-control" placeholder="Örneğin, 'E-posta Doğrulama'">
+            </div>
+        </div>
+
+        @* Veri Tipi *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Veri Tipi</label>
+                <select class="form-select">
+                    <option selected>Metin</option>
+                    <option>Sayı</option>
+                    <option>E-posta</option>
+                    <option>Telefon</option>
+                    <option>Tarih</option>
+                </select>
+            </div>
+        </div>
+
+        @* Minimum Uzunluk *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Minimum Uzunluk</label>
+                <input type="number" class="form-control" placeholder="Örneğin, 5">
+            </div>
+        </div>
+
+        @* Maksimum Uzunluk *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Maksimum Uzunluk</label>
+                <input type="number" class="form-control" placeholder="Örneğin, 50">
+            </div>
+        </div>
+
+        @* Zorunlu Alan *@
+        <div class="col-md-12">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="requiredFieldSettings">
+                <label class="form-check-label" for="requiredFieldSettings">
+                    Zorunlu Alan
+                </label>
+            </div>
+        </div>
+    </div>
+
+    @* Kural Ekle Butonu *@
+    <div class="d-flex justify-content-end px-3 py-3">
+        <button class="btn btn-primary">Kural Ekle</button>
+    </div>
+
+    <div class="section-title">Mevcut Kurallar</div>
+
+    @* Mevcut Kurallar Tablosu *@
+    <div class="px-3 mb-4">
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Kural Adı</th>
+                        <th>Veri Tipi</th>
+                        <th>Minimum Uzunluk</th>
+                        <th>Maksimum Uzunluk</th>
+                        <th>Zorunlu</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>E-posta Doğrulama</td>
+                        <td class="td-secondary">Metin</td>
+                        <td class="td-secondary">5</td>
+                        <td class="td-secondary">50</td>
+                        <td>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="settingsRule1" checked>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Telefon Doğrulama</td>
+                        <td class="td-secondary">Metin</td>
+                        <td class="td-secondary">10</td>
+                        <td class="td-secondary">15</td>
+                        <td>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="settingsRule2" checked>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Ad Soyad Doğrulama</td>
+                        <td class="td-secondary">Metin</td>
+                        <td class="td-secondary">2</td>
+                        <td class="td-secondary">30</td>
+                        <td>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="settingsRule3" checked>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+

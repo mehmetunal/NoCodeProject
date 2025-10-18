@@ -1,0 +1,184 @@
+@model IEnumerable<NoCodePlatform.Web.Application.DTOs.ApiEndpointDto>
+
+@{
+    ViewData["Title"] = "API Endpoint'leri";
+    var projects = ViewBag.Projects as IEnumerable<NoCodePlatform.Web.Application.DTOs.ProjectDto>;
+    var selectedProjectId = ViewBag.ProjectId as int?;
+}
+
+@* JavaScript fonksiyonları - Dropdown'dan ÖNCE *@
+<script>
+    function selectProject(projectId) {
+        console.log('Seçilen proje ID:', projectId);
+        if (projectId && projectId !== '') {
+            window.location.href = '@Url.Action("Index", "Endpoint")?projectId=' + projectId;
+        } else {
+            window.location.href = '@Url.Action("Index", "Endpoint")';
+        }
+    }
+</script>
+
+@* Endpoint Oluşturma Ekranı *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="page-title">API Endpoint'leri</h1>
+        </div>
+        <div class="col-md-6">
+            @* Proje Seçici *@
+            <div class="form-group">
+                <label class="form-label">Proje Seçin</label>
+                <select class="form-select" id="projectSelector" onchange="selectProject(this.value)">
+                    <option value="">-- Proje Seçin --</option>
+                    @if (projects != null)
+                    {
+                        @foreach (var project in projects)
+                        {
+                            var isSelected = selectedProjectId == project.Id;
+                            <option value="@project.Id" selected="@isSelected">
+                                @project.Name
+                            </option>
+                        }
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @if (!selectedProjectId.HasValue)
+    {
+        <div class="empty-state">
+            <h3 class="empty-state-title">Proje Seçilmedi</h3>
+            <p class="empty-state-text">API endpoint tasarımına başlamak için yukarıdan bir proje seçin.</p>
+        </div>
+        return;
+    }
+
+    <div class="section-title">Yeni Endpoint Ekle</div>
+
+    <div class="row g-3 px-3">
+        @* Endpoint Adı *@
+        <div class="col-md-12">
+            <div class="form-group">
+                <label class="form-label">Endpoint Adı</label>
+                <input type="text" class="form-control" placeholder="Endpoint'in adını girin">
+            </div>
+        </div>
+
+        @* Yönlendirme *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Yönlendirme</label>
+                <input type="text" class="form-control" placeholder="/api/kullanicilar">
+            </div>
+        </div>
+
+        @* Metot *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Metot</label>
+                <select class="form-select">
+                    <option selected>GET</option>
+                    <option>POST</option>
+                    <option>PUT</option>
+                    <option>DELETE</option>
+                    <option>PATCH</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="section-title">Parametreler</div>
+
+    @* Parametreler Tablosu *@
+    <div class="px-3 mb-4">
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Ad</th>
+                        <th>Tip</th>
+                        <th>Zorunlu</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>kullanici_id</td>
+                        <td class="td-secondary">Integer</td>
+                        <td>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="param1">
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>ad</td>
+                        <td class="td-secondary">String</td>
+                        <td>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="param2">
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section-title">Kimlik Doğrulama</div>
+
+    <div class="row g-3 px-3">
+        @* Kimlik Doğrulama Tipi *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Kimlik Doğrulama Tipi</label>
+                <select class="form-select">
+                    <option selected>Yok</option>
+                    <option>API Key</option>
+                    <option>Bearer Token</option>
+                    <option>Basic Auth</option>
+                </select>
+            </div>
+        </div>
+
+        @* API Anahtarı *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">API Anahtarı</label>
+                <input type="text" class="form-control" placeholder="API anahtarını girin">
+            </div>
+        </div>
+    </div>
+
+    <div class="section-title">Sürüm Kontrolü</div>
+
+    <div class="row g-3 px-3 mb-3">
+        @* Sürüm *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Sürüm</label>
+                <select class="form-select">
+                    <option selected>v1</option>
+                    <option>v2</option>
+                    <option>v3</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @* Butonlar *@
+    <div class="row px-3 mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-end gap-2">
+                <button class="btn btn-secondary">Geri Al</button>
+                <button class="btn btn-secondary">Karşılaştır</button>
+                <button class="btn btn-primary">Kaydet</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Script yukarıda tanımlandı *@
+
+

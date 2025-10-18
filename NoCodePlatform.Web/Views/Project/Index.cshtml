@@ -1,0 +1,92 @@
+@model IEnumerable<NoCodePlatform.Web.Application.DTOs.ProjectDto>
+
+@{
+    ViewData["Title"] = "Projeler";
+}
+
+@* Projeler Listesi *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="page-title">Projeler</h1>
+            <p class="page-subtitle">Tüm projelerinizi buradan yönetin</p>
+        </div>
+    </div>
+
+    @* Proje Kartları - Backend'den gelen veriler *@
+    <div class="row g-3 px-3">
+        @if (Model != null && Model.Any())
+        {
+            @foreach (var project in Model)
+            {
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="mb-0 text-heading-lg">@project.Name</h5>
+                                <form asp-action="Delete" method="post" class="d-inline-flex" onsubmit="return confirm('Bu projeyi silmek istediğinizden emin misiniz?');">
+                                    <input type="hidden" name="id" value="@project.Id" />
+                                    <button type="submit" class="btn btn-sm btn-transparent">
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M3 6H5H21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M8 6V4C8 3.46957 8.21071 2.96086 8.58579 2.58579C8.96086 2.21071 9.46957 2 10 2H14C14.5304 2 15.0391 2.21071 15.4142 2.58579C15.7893 2.96086 16 3.46957 16 4V6M19 6V20C19 20.5304 18.7893 21.0391 18.4142 21.4142C18.0391 21.7893 17.5304 22 17 22H7C6.46957 22 5.96086 21.7893 5.58579 21.4142C5.21071 21.0391 5 20.5304 5 20V6H19Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </button>
+                                </form>
+                            </div>
+                            <p class="text-desc">@project.Description</p>
+                            <div class="d-flex justify-content-between align-items-center mt-3">
+                                @{
+                                    var badgeClass = project.Status switch
+                                    {
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.Active => "badge-active",
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.InProgress => "badge-planning",
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.Completed => "badge-development",
+                                        _ => "badge-completed"
+                                    };
+                                    var statusText = project.Status switch
+                                    {
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.Active => "Aktif",
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.InProgress => "Devam Ediyor",
+                                        NoCodePlatform.Web.Domain.Enums.ProjectStatus.Completed => "Tamamlandı",
+                                        _ => "Arşivlendi"
+                                    };
+                                }
+                                <span class="badge-pill @badgeClass">@statusText</span>
+                                <small class="text-secondary-color">
+                                    @{
+                                        var timeAgo = (DateTime.UtcNow - project.CreatedDate).TotalDays;
+                                        var timeText = timeAgo < 1 ? "Bugün" : $"{(int)timeAgo} gün önce";
+                                    }
+                                    @timeText
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="col-12">
+                <div class="empty-state">
+                    <h3 class="empty-state-title">Henüz proje yok</h3>
+                    <p class="empty-state-text">Yeni bir proje oluşturmak için aşağıdaki butona tıklayın.</p>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* Yeni Proje Butonu *@
+    <div class="d-flex justify-content-center mt-4">
+        <a href="@Url.Action("Create", "Project")" class="btn btn-primary btn-lg">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="icon-mr-16">
+                <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Yeni Proje Oluştur
+        </a>
+    </div>
+</div>
+

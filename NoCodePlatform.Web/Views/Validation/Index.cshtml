@@ -1,0 +1,172 @@
+@model IEnumerable<NoCodePlatform.Web.Application.DTOs.ValidationRuleDto>
+
+@{
+    ViewData["Title"] = "Doğrulama Kuralları";
+    var projects = ViewBag.Projects as IEnumerable<NoCodePlatform.Web.Application.DTOs.ProjectDto>;
+    var selectedProjectId = ViewBag.ProjectId as int?;
+}
+
+@* JavaScript fonksiyonları - Dropdown'dan ÖNCE *@
+<script>
+    function selectProject(projectId) {
+        console.log('Seçilen proje ID:', projectId);
+        if (projectId && projectId !== '') {
+            window.location.href = '@Url.Action("Index", "Validation")?projectId=' + projectId;
+        } else {
+            window.location.href = '@Url.Action("Index", "Validation")';
+        }
+    }
+</script>
+
+@* Validasyon Kuralları Ekranı *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="page-title">Doğrulama Kuralları</h1>
+        </div>
+        <div class="col-md-6">
+            @* Proje Seçici *@
+            <div class="form-group">
+                <label class="form-label">Proje Seçin</label>
+                <select class="form-select" id="projectSelector" onchange="selectProject(this.value)">
+                    <option value="">-- Proje Seçin --</option>
+                    @if (projects != null)
+                    {
+                        @foreach (var project in projects)
+                        {
+                            var isSelected = selectedProjectId == project.Id;
+                            <option value="@project.Id" selected="@isSelected">
+                                @project.Name
+                            </option>
+                        }
+                    }
+                </select>
+            </div>
+        </div>
+    </div>
+
+    @if (!selectedProjectId.HasValue)
+    {
+        <div class="empty-state">
+            <h3 class="empty-state-title">Proje Seçilmedi</h3>
+            <p class="empty-state-text">Validasyon kuralları oluşturmak için yukarıdan bir proje seçin.</p>
+        </div>
+        return;
+    }
+
+    <div class="section-title">Ön Tanımlı Kurallar</div>
+
+    @* Ön Tanımlı Kurallar *@
+    <div class="d-flex flex-wrap gap-2 px-3 pb-3">
+        <span class="badge-pill">E-posta Formatı</span>
+        <span class="badge-pill">Sayısal Aralık</span>
+        <span class="badge-pill">Şifre Gücü</span>
+    </div>
+
+    <div class="section-title">Yeni Kural Ekle</div>
+
+    <div class="row g-3 px-3">
+        @* Kural Adı *@
+        <div class="col-md-12">
+            <div class="form-group">
+                <label class="form-label">Kural Adı</label>
+                <input type="text" class="form-control" placeholder="Örneğin, 'E-posta Doğrulama'">
+            </div>
+        </div>
+
+        @* Veri Tipi *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Veri Tipi</label>
+                <select class="form-select">
+                    <option selected>Metin</option>
+                    <option>Sayı</option>
+                    <option>E-posta</option>
+                    <option>Telefon</option>
+                    <option>Tarih</option>
+                </select>
+            </div>
+        </div>
+
+        @* Minimum Uzunluk *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Minimum Uzunluk</label>
+                <input type="number" class="form-control" placeholder="Örneğin, 5">
+            </div>
+        </div>
+
+        @* Maksimum Uzunluk *@
+        <div class="col-md-6">
+            <div class="form-group">
+                <label class="form-label">Maksimum Uzunluk</label>
+                <input type="number" class="form-control" placeholder="Örneğin, 50">
+            </div>
+        </div>
+
+        @* Zorunlu Alan *@
+        <div class="col-md-12">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="requiredField">
+                <label class="form-check-label" for="requiredField">
+                    Zorunlu Alan
+                </label>
+            </div>
+        </div>
+    </div>
+
+    @* Kural Ekle Butonu *@
+    <div class="d-flex justify-content-end px-3 py-3">
+        <button class="btn btn-primary">Kural Ekle</button>
+    </div>
+
+    <div class="section-title">Mevcut Kurallar</div>
+
+    @* Mevcut Kurallar Tablosu *@
+    <div class="px-3 mb-4">
+        @if (Model != null && Model.Any())
+        {
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Kural Adı</th>
+                            <th>Veri Tipi</th>
+                            <th>Minimum Uzunluk</th>
+                            <th>Maksimum Uzunluk</th>
+                            <th>Zorunlu</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rule in Model)
+                        {
+                            <tr>
+                                <td>@rule.Name</td>
+                                <td class="td-secondary">@rule.DataType.ToString()</td>
+                                <td class="td-secondary">@(rule.MinLength?.ToString() ?? "-")</td>
+                                <td class="td-secondary">@(rule.MaxLength?.ToString() ?? "-")</td>
+                                <td>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="rule-@rule.Id" @(rule.IsRequired ? "checked" : "") disabled>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="empty-state">
+                <h3 class="empty-state-title">Henüz kural yok</h3>
+                <p class="empty-state-text">Bu proje için henüz validasyon kuralı oluşturulmamış. Yukarıdaki formu kullanarak yeni kural ekleyin.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@* Script yukarıda tanımlandı *@
+
+

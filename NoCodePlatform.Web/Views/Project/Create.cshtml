@@ -1,0 +1,58 @@
+@model NoCodePlatform.Web.Application.DTOs.CreateProjectDto
+
+@{
+    ViewData["Title"] = "Yeni Proje Oluştur";
+}
+
+@* Yeni Proje Oluşturma Formu *@
+<div class="container-fluid">
+    @* Sayfa Başlığı *@
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="page-title">Yeni Proje Oluştur</h1>
+            <p class="page-subtitle">Yeni bir NoCode projesi oluşturun</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8 offset-md-2">
+            <div class="card">
+                <div class="card-body">
+                    <form asp-action="Create" method="post">
+                        @* Proje Adı *@
+                        <div class="form-group mb-3">
+                            <label asp-for="Name" class="form-label">Proje Adı</label>
+                            <input asp-for="Name" class="form-control" placeholder="Örneğin: E-Ticaret Platformu" required>
+                            <span asp-validation-for="Name" class="text-danger"></span>
+                        </div>
+
+                        @* Açıklama *@
+                        <div class="form-group mb-4">
+                            <label asp-for="Description" class="form-label">Açıklama</label>
+                            <textarea asp-for="Description" class="form-control" rows="4" placeholder="Proje hakkında kısa bir açıklama yazın..."></textarea>
+                            <span asp-validation-for="Description" class="text-danger"></span>
+                        </div>
+
+                        @* Butonlar *@
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="@Url.Action("Index", "Project")" class="btn btn-secondary">İptal</a>
+                            <button type="submit" class="btn btn-primary">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="icon-mr-8">
+                                    <path d="M19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H16L21 8V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M17 21V13H7V21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M7 3V8H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                Projeyi Oluştur
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
+

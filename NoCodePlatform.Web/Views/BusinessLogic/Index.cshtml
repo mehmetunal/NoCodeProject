@@ -1,0 +1,108 @@
+@{
+    ViewData["Title"] = "İş Mantığı Tasarımı";
+}
+
+@* İş Mantığı Tasarım Ekranı *@
+<div class="container-fluid">
+    <div class="row">
+        @* Sol Panel - Form *@
+        <div class="col-md-4">
+            <div class="subsection-title">Endpoint</div>
+            
+            <div class="p-3">
+                @* Endpoint Adı *@
+                <div class="form-group">
+                    <label class="form-label">Endpoint Adı</label>
+                    <input type="text" class="form-control" placeholder="">
+                </div>
+
+                @* Metot *@
+                <div class="form-group">
+                    <label class="form-label">Metot</label>
+                    <input type="text" class="form-control" placeholder="">
+                </div>
+
+                @* Yol *@
+                <div class="form-group">
+                    <label class="form-label">Yol</label>
+                    <input type="text" class="form-control" placeholder="">
+                </div>
+            </div>
+
+            <div class="subsection-title">Parametreler</div>
+
+            <div class="p-3">
+                @* Parametre Adı *@
+                <div class="form-group">
+                    <label class="form-label">Parametre Adı</label>
+                    <input type="text" class="form-control" placeholder="Parametre Adı">
+                </div>
+
+                @* Veri Tipi *@
+                <div class="form-group">
+                    <label class="form-label">Veri Tipi</label>
+                    <input type="text" class="form-control" placeholder="Veri Tipi">
+                </div>
+
+                @* Açıklama *@
+                <div class="form-group">
+                    <label class="form-label">Açıklama</label>
+                    <input type="text" class="form-control" placeholder="Açıklama">
+                </div>
+
+                <button class="btn btn-primary">Parametre Ekle</button>
+            </div>
+
+            <div class="subsection-title">Yanıtlar</div>
+
+            <div class="p-3">
+                @* Durum Kodu *@
+                <div class="form-group">
+                    <label class="form-label">Durum Kodu</label>
+                    <input type="text" class="form-control" placeholder="Durum Kodu">
+                </div>
+
+                @* Veri Tipi *@
+                <div class="form-group">
+                    <label class="form-label">Veri Tipi</label>
+                    <input type="text" class="form-control" placeholder="Veri Tipi">
+                </div>
+
+                @* Açıklama *@
+                <div class="form-group">
+                    <label class="form-label">Açıklama</label>
+                    <input type="text" class="form-control" placeholder="Açıklama">
+                </div>
+
+                <button class="btn btn-primary">Yanıt Ekle</button>
+            </div>
+        </div>
+
+        @* Sağ Panel - Önizleme *@
+        <div class="col-md-8">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h1 class="page-title">Kullanıcı Oluştur</h1>
+                </div>
+            </div>
+
+            @* Canvas/Diyagram Alanı *@
+            <div class="canvas-area">
+                <div class="canvas-placeholder">
+                    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="64" height="64" rx="32" fill="rgba(18, 115, 212, 0.2)"/>
+                        <path d="M32 16V48M16 32H48" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                    </svg>
+                    <p class="canvas-placeholder-text">İş mantığı akışı buraya gelecek</p>
+                </div>
+            </div>
+
+            @* Butonlar *@
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button class="btn btn-secondary">Kaydet</button>
+                <button class="btn btn-primary">Test Et</button>
+            </div>
+        </div>
+    </div>
+</div>
+
